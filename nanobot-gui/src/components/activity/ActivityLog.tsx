@@ -1,63 +1,93 @@
-import { useProjectStore, useUIStore } from '../../stores'
-import { formatRelativeTime } from '@/lib/utils'
-import type { ActivityEntry, ActivityAction } from '@/lib/types'
-import { Activity, Plus, Edit, Trash2, CheckCircle, XCircle, User, Bot, MessageSquare } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { useState, useMemo } from 'react';
+import { useProjectStore } from '../../stores';
+import { formatRelativeTime } from '@/lib/utils';
+import type { ActivityEntry, ActivityAction } from '@/lib/types';
+import { Activity, Plus, Edit, Trash2, CheckCircle, XCircle, User, Bot, MessageSquare, Search, Filter } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
-const actionIcons: Record<ActivityAction, React.ReactNode> = {
-  created: <Plus size={14} />,
-  updated: <Edit size={14} />,
-  deleted: <Trash2 size={14} />,
-  status_changed: <CheckCircle size={14} />,
-  assigned: <User size={14} />,
-  commented: <MessageSquare size={14} />,
-  agent_responded: <Bot size={14} />,
-  tool_executed: <Activity size={14} />,
-  orchestration_started: <Activity size={14} />,
-  orchestration_completed: <CheckCircle size={14} />,
+const ACTION_CONFIG: Record<ActivityAction, { icon: React.ReactNode; color: string; bg: string; label: string }> = {
+  created: { icon: <Plus size={14} />, color: 'text-green-400', bg: 'bg-green-400/10', label: 'Created' },
+  updated: { icon: <Edit size={14} />, color: 'text-blue-400', bg: 'bg-blue-400/10', label: 'Updated' },
+  deleted: { icon: <Trash2 size={14} />, color: 'text-red-400', bg: 'bg-red-400/10', label: 'Deleted' },
+  status_changed: { icon: <CheckCircle size={14} />, color: 'text-purple-400', bg: 'bg-purple-400/10', label: 'Status Changed' },
+  assigned: { icon: <User size={14} />, color: 'text-yellow-400', bg: 'bg-yellow-400/10', label: 'Assigned' },
+  commented: { icon: <MessageSquare size={14} />, color: 'text-cyan-400', bg: 'bg-cyan-400/10', label: 'Commented' },
+  agent_responded: { icon: <Bot size={14} />, color: 'text-primary-400', bg: 'bg-primary-400/10', label: 'Agent Responded' },
+  tool_executed: { icon: <Activity size={14} />, color: 'text-orange-400', bg: 'bg-orange-400/10', label: 'Tool Executed' },
+  orchestration_started: { icon: <Activity size={14} />, color: 'text-primary-400', bg: 'bg-primary-400/10', label: 'Orchestration Started' },
+  orchestration_completed: { icon: <CheckCircle size={14} />, color: 'text-green-400', bg: 'bg-green-400/10', label: 'Orchestration Completed' },
+};
+
+// Generate mock activities
+function generateMockActivities(): ActivityEntry[] {
+  const actions: ActivityAction[] = ['created', 'updated', 'status_changed', 'agent_responded', 'tool_executed'];
+  const actors = ['user', 'researcher-1', 'coder-1', 'assistant'];
+  const now = Date.now();
+  
+  return Array.from({ length: 50 }, (_, i) => ({
+    id: `activity-${i}`,
+    timestamp: new Date(now - i * 3600000 * Math.random() * 24).toISOString(),
+    action: actions[Math.floor(Math.random() * actions.length)],
+    actor: actors[Math.floor(Math.random() * actors.length)],
+    details: {
+      entity: ['task', 'project', 'agent'][Math.floor(Math.random() * 3)],
+      name: `Item ${i}`,
+    },
+  }));
 }
-
-const actionColors: Record<ActivityAction, string> = {
-  created: 'text-green-400 bg-green-400/10',
-  updated: 'text-blue-400 bg-blue-400/10',
-  deleted: 'text-red-400 bg-red-400/10',
-  status_changed: 'text-purple-400 bg-purple-400/10',
-  assigned: 'text-yellow-400 bg-yellow-400/10',
-  commented: 'text-cyan-400 bg-cyan-400/10',
-  agent_responded: 'text-primary-400 bg-primary-400/10',
-  tool_executed: 'text-orange-400 bg-orange-400/10',
-  orchestration_started: 'text-primary-400 bg-primary-400/10',
-  orchestration_completed: 'text-green-400 bg-green-400/10',
-}
-
-// Mock activity data
-const mockActivities: ActivityEntry[] = [
-  {
-    id: '1',
-    timestamp: new Date().toISOString(),
-    action: 'created',
-    actor: 'user',
-    details: { entity: 'project', name: 'My Project' },
-  },
-  {
-    id: '2',
-    timestamp: new Date(Date.now() - 3600000).toISOString(),
-    action: 'agent_responded',
-    actor: 'researcher-1',
-    details: { message: 'Found 5 relevant sources' },
-  },
-  {
-    id: '3',
-    timestamp: new Date(Date.now() - 7200000).toISOString(),
-    action: 'task_created',
-    actor: 'user',
-    details: { task: 'Research AI trends' },
-  },
-]
 
 export function ActivityLog() {
-  const { activeProjectId } = useProjectStore()
-  const { activeTab } = useUIStore()
+  const { activeProjectId } = useProjectStore();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterAction, setFilterAction] = useState<ActivityAction | 'all'>('all');
+  
+  const activities = useMemo(() => generateMockActivities(), []);
+  
+  const filteredActivities = useMemo(() => {
+    return activities.filter(activity => {
+      // Search filter
+      if (searchQuery) {
+        const query = searchQuery.toLowerCase();
+        const matchesSearch = 
+          activity.actor.toLowerCase().includes(query) ||
+          activity.action.toLowerCase().includes(query) ||
+          JSON.stringify(activity.details).toLowerCase().includes(query);
+        if (!matchesSearch) return false;
+      }
+      
+      // Action filter
+      if (filterAction !== 'all' && activity.action !== filterAction) {
+        return false;
+      }
+      
+      return true;
+    });
+  }, [activities, searchQuery, filterAction]);
+
+  const groupedActivities = useMemo(() => {
+    const groups: Record<string, ActivityEntry[]> = {};
+    
+    filteredActivities.forEach(activity => {
+      const date = new Date(activity.timestamp);
+      const today = new Date();
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+      
+      let key: string;
+      if (date.toDateString() === today.toDateString()) {
+        key = 'Today';
+      } else if (date.toDateString() === yesterday.toDateString()) {
+        key = 'Yesterday';
+      } else {
+        key = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      }
+      
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(activity);
+    });
+    
+    return groups;
+  }, [filteredActivities]);
 
   if (!activeProjectId) {
     return (
@@ -67,56 +97,102 @@ export function ActivityLog() {
           <p>Select a project to view activity</p>
         </div>
       </div>
-    )
+    );
   }
 
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
       <div className="px-4 py-3 border-b border-dark-border">
-        <h2 className="font-semibold">Activity Log</h2>
+        <h2 className="font-semibold mb-3">Activity Log</h2>
+        
+        {/* Search and Filter */}
+        <div className="flex gap-2">
+          <div className="flex-1 relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-dark-textMuted" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search activities..."
+              className="w-full pl-9 pr-3 py-2 bg-dark-bg border border-dark-border rounded-lg text-sm focus:outline-none focus:border-primary-500"
+            />
+          </div>
+          <select
+            value={filterAction}
+            onChange={(e) => setFilterAction(e.target.value as ActivityAction | 'all')}
+            className="px-3 py-2 bg-dark-bg border border-dark-border rounded-lg text-sm focus:outline-none focus:border-primary-500"
+          >
+            <option value="all">All Actions</option>
+            {Object.entries(ACTION_CONFIG).map(([action, config]) => (
+              <option key={action} value={action}>{config.label}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* Activity List */}
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="space-y-1">
-          {mockActivities.map((activity) => (
-            <ActivityItem key={activity.id} activity={activity} />
-          ))}
-        </div>
+        {Object.keys(groupedActivities).length === 0 ? (
+          <div className="text-center text-dark-textMuted py-8">
+            <Activity size={32} className="mx-auto mb-2 opacity-50" />
+            <p>No activities found</p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {Object.entries(groupedActivities).map(([date, dateActivities]) => (
+              <div key={date}>
+                <h3 className="text-sm font-medium text-dark-textMuted mb-3">{date}</h3>
+                <div className="space-y-1">
+                  {dateActivities.map((activity) => (
+                    <ActivityItem key={activity.id} activity={activity} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
-  )
+  );
 }
 
 function ActivityItem({ activity }: { activity: ActivityEntry }) {
-  const icon = actionIcons[activity.action] || <Activity size={14} />
-  const colorClass = actionColors[activity.action] || 'text-gray-400 bg-gray-400/10'
+  const config = ACTION_CONFIG[activity.action] || ACTION_CONFIG.updated;
+  const isAgent = activity.actor !== 'user';
 
   return (
     <div className="flex items-start gap-3 p-3 hover:bg-dark-surface rounded-lg transition-colors">
-      <div className={cn("p-2 rounded-lg", colorClass)}>
-        {icon}
+      <div className={cn("p-2 rounded-lg shrink-0", config.bg, config.color)}>
+        {config.icon}
       </div>
       
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="font-medium text-sm capitalize">
-            {activity.action.replace('_', ' ')}
-          </span>
-          <span className="text-xs text-dark-textMuted">
-            by {activity.actor}
-          </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-medium text-sm">{config.label}</span>
+          {isAgent && (
+            <span className="text-xs px-1.5 py-0.5 bg-primary-600/20 text-primary-400 rounded">
+              <Bot size={10} className="inline mr-1" />
+              Agent
+            </span>
+          )}
         </div>
         
-        <p className="text-sm text-dark-textMuted">
-          {JSON.stringify(activity.details)}
-        </p>
+        <div className="text-sm text-dark-textMuted mt-0.5">
+          {activity.details.entity && (
+            <span className="capitalize">{activity.details.entity}: </span>
+          )}
+          <span>{activity.details.name || 'Unknown'}</span>
+        </div>
         
-        <span className="text-xs text-dark-textMuted">
-          {formatRelativeTime(activity.timestamp)}
-        </span>
+        <div className="flex items-center gap-2 mt-1">
+          <span className="text-xs text-dark-textMuted">by {activity.actor}</span>
+          <span className="text-xs text-dark-textMuted">•</span>
+          <span className="text-xs text-dark-textMuted">
+            {formatRelativeTime(activity.timestamp)}
+          </span>
+        </div>
       </div>
     </div>
-  )
+  );
 }
