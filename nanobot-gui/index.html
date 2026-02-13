@@ -1,12 +1,43 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/nanobot.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>nanobot - AI Workstation</title>
+    <meta name="description" content="nanobot - Ultra-lightweight personal AI assistant" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:* http://localhost:*" />
+    <title>nanobot</title>
+    <style>
+      /* Critical CSS for faster initial paint */
+      html, body, #root {
+        height: 100%;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background-color: #09090b;
+        color: #fafafa;
+      }
+      
+      /* Loading state */
+      #root:empty {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      
+      #root:empty::after {
+        content: '🐈';
+        font-size: 48px;
+        animation: bounce 1s infinite;
+      }
+      
+      @keyframes bounce {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-10px); }
+      }
+    </style>
   </head>
-  <body class="bg-dark-bg text-dark-text">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

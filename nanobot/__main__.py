@@ -1,8 +1,6 @@
-"""
-Entry point for running nanobot as a module: python -m nanobot
-"""
+"""Entry point for running nanobot as a module."""
 
-from nanobot.cli.commands import app
+from nanobot.bus.cli import cli
 
 if __name__ == "__main__":
-    app()
+    cli()
