@@ -1,106 +1,113 @@
-"""Configuration loading utilities."""
+"""Configuration loader and manager."""
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
+from pydantic import BaseModel, Field
+import yaml
 
-from nanobot.config.schema import Config
+
+class ProviderConfig(BaseModel):
+    """Provider configuration."""
+    name: str
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
+    model: str = "gpt-4"
+    temperature: float = 0.7
+    max_tokens: int = 4096
+
+
+class ProvidersConfig(BaseModel):
+    """All providers configuration."""
+    openai: Optional[ProviderConfig] = None
+    anthropic: Optional[ProviderConfig] = None
+    google: Optional[ProviderConfig] = None
+    ollama: Optional[ProviderConfig] = None
+
+
+class AgentConfig(BaseModel):
+    """Agent configuration."""
+    id: str
+    name: str
+    role: str
+    model: str
+    system_prompt: str = ""
+    temperature: float = 0.7
+    max_tokens: int = 4096
+    tools: list[str] = Field(default_factory=list)
+
+
+class AgentsConfig(BaseModel):
+    """All agents configuration."""
+    default: AgentConfig = Field(
+        default_factory=lambda: AgentConfig(
+            id="default",
+            name="Assistant",
+            role="general",
+            model="gpt-4",
+            system_prompt="You are a helpful AI assistant."
+        )
+    )
+
+
+class ChannelConfig(BaseModel):
+    """Channel configuration."""
+    enabled: bool = False
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+
+class ChannelsConfig(BaseModel):
+    """All channels configuration."""
+    telegram: ChannelConfig = Field(default_factory=lambda: ChannelConfig(enabled=False))
+    whatsapp: ChannelConfig = Field(default_factory=lambda: ChannelConfig(enabled=False))
+    discord: ChannelConfig = Field(default_factory=lambda: ChannelConfig(enabled=False))
+    feishu: ChannelConfig = Field(default_factory=lambda: ChannelConfig(enabled=False))
+    slack: ChannelConfig = Field(default_factory=lambda: ChannelConfig(enabled=False))
+
+
+class NanobotConfig(BaseModel):
+    """Main configuration."""
+    providers: ProvidersConfig = Field(default_factory=ProvidersConfig)
+    agents: AgentsConfig = Field(default_factory=AgentsConfig)
+    channels: ChannelsConfig = Field(default_factory=ChannelsConfig)
 
 
 def get_config_path() -> Path:
-    """Get the default configuration file path."""
-    return Path.home() / ".nanobot" / "config.json"
+    """Get the configuration file path."""
+    return Path.home() / ".nanobot" / "config.yaml"
 
 
-def get_data_dir() -> Path:
-    """Get the nanobot data directory."""
-    from nanobot.utils.helpers import get_data_path
-    return get_data_path()
-
-
-def load_config(config_path: Path | None = None) -> Config:
-    """
-    Load configuration from file or create default.
+def load_config() -> NanobotConfig:
+    """Load configuration from file."""
+    config_path = get_config_path()
     
-    Args:
-        config_path: Optional path to config file. Uses default if not provided.
-    
-    Returns:
-        Loaded configuration object.
-    """
-    path = config_path or get_config_path()
-    
-    if path.exists():
+    if config_path.exists():
         try:
-            with open(path) as f:
-                data = json.load(f)
-            data = _migrate_config(data)
-            return Config.model_validate(convert_keys(data))
-        except (json.JSONDecodeError, ValueError) as e:
-            print(f"Warning: Failed to load config from {path}: {e}")
-            print("Using default configuration.")
+            with open(config_path) as f:
+                data = yaml.safe_load(f) or {}
+            return NanobotConfig(**data)
+        except Exception as e:
+            print(f"Error loading config: {e}")
     
-    return Config()
+    return NanobotConfig()
 
 
-def save_config(config: Config, config_path: Path | None = None) -> None:
-    """
-    Save configuration to file.
+def save_config(config: NanobotConfig) -> None:
+    """Save configuration to file."""
+    config_path = get_config_path()
+    config_path.parent.mkdir(parents=True, exist_ok=True)
     
-    Args:
-        config: Configuration to save.
-        config_path: Optional path to save to. Uses default if not provided.
-    """
-    path = config_path or get_config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    
-    # Convert to camelCase format
-    data = config.model_dump()
-    data = convert_to_camel(data)
-    
-    with open(path, "w") as f:
-        json.dump(data, f, indent=2)
+    with open(config_path, "w") as f:
+        yaml.dump(config.model_dump(), f, default_flow_style=False)
 
 
-def _migrate_config(data: dict) -> dict:
-    """Migrate old config formats to current."""
-    # Move tools.exec.restrictToWorkspace → tools.restrictToWorkspace
-    tools = data.get("tools", {})
-    exec_cfg = tools.get("exec", {})
-    if "restrictToWorkspace" in exec_cfg and "restrictToWorkspace" not in tools:
-        tools["restrictToWorkspace"] = exec_cfg.pop("restrictToWorkspace")
-    return data
+def get_provider_config(name: str) -> Optional[ProviderConfig]:
+    """Get a specific provider's configuration."""
+    config = load_config()
+    return getattr(config.providers, name, None)
 
 
-def convert_keys(data: Any) -> Any:
-    """Convert camelCase keys to snake_case for Pydantic."""
-    if isinstance(data, dict):
-        return {camel_to_snake(k): convert_keys(v) for k, v in data.items()}
-    if isinstance(data, list):
-        return [convert_keys(item) for item in data]
-    return data
-
-
-def convert_to_camel(data: Any) -> Any:
-    """Convert snake_case keys to camelCase."""
-    if isinstance(data, dict):
-        return {snake_to_camel(k): convert_to_camel(v) for k, v in data.items()}
-    if isinstance(data, list):
-        return [convert_to_camel(item) for item in data]
-    return data
-
-
-def camel_to_snake(name: str) -> str:
-    """Convert camelCase to snake_case."""
-    result = []
-    for i, char in enumerate(name):
-        if char.isupper() and i > 0:
-            result.append("_")
-        result.append(char.lower())
-    return "".join(result)
-
-
-def snake_to_camel(name: str) -> str:
-    """Convert snake_case to camelCase."""
-    components = name.split("_")
-    return components[0] + "".join(x.title() for x in components[1:])
+def get_agent_config(agent_id: str) -> Optional[AgentConfig]:
+    """Get a specific agent's configuration."""
+    config = load_config()
+    return config.agents.model_dump().get(agent_id)
