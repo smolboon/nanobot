@@ -1,8 +1,9 @@
-import { useState } from 'react'
-import { useProjectStore, useAgentStore, useUIStore } from '../../stores'
-import { ProjectList } from '../projects/ProjectList'
-import { AgentList } from '../agents/AgentList'
-import { CreateProjectModal } from '../projects/CreateProjectModal'
+import { useState } from 'react';
+import { useProjectStore, useAgentStore, useUIStore } from '../../stores';
+import { ProjectList } from '../projects/ProjectList';
+import { AgentList } from '../agents/AgentList';
+import { CreateProjectModal } from '../projects/CreateProjectModal';
+import { CreateAgentModal } from '../agents/CreateAgentModal'; 
 import { 
   MessageSquare, 
   CheckSquare, 
@@ -12,9 +13,10 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
-  Plus
-} from 'lucide-react'
-import type { TabType } from '@/lib/types'
+  Plus,
+  Bot
+} from 'lucide-react';
+import type { TabType } from '@/lib/types';
 
 interface SidebarProps {
   collapsed: boolean
@@ -26,15 +28,16 @@ const tabs: { id: TabType; icon: React.ReactNode; label: string }[] = [
   { id: 'workflows', icon: <GitBranch size={18} />, label: 'Workflows' },
   { id: 'activity', icon: <Activity size={18} />, label: 'Activity' },
   { id: 'memory', icon: <Brain size={18} />, label: 'Memory' },
-]
+];
 
 export function Sidebar({ collapsed }: SidebarProps) {
-  const [showCreateProject, setShowCreateProject] = useState(false)
-  const { activeProjectId } = useProjectStore()
-  const { agents } = useAgentStore()
-  const { activeTab, setActiveTab, toggleSidebar } = useUIStore()
+  const [showCreateProject, setShowCreateProject] = useState(false);
+  const [showCreateAgent, setShowCreateAgent] = useState(false);
+  const { activeProjectId } = useProjectStore();
+  const { agents } = useAgentStore();
+  const { activeTab, setActiveTab, toggleSidebar } = useUIStore();
   
-  const projectAgents = activeProjectId ? agents[activeProjectId] || [] : []
+  const projectAgents = activeProjectId ? agents[activeProjectId] || [] : [];
 
   return (
     <aside 
@@ -95,6 +98,13 @@ export function Sidebar({ collapsed }: SidebarProps) {
           <div className="p-2 border-t border-dark-border">
             <div className="flex items-center justify-between px-2 py-1 mb-2">
               <span className="text-xs font-semibold text-dark-textMuted uppercase tracking-wider">Agents</span>
+              <button 
+                onClick={() => setShowCreateAgent(true)}
+                className="p-1 rounded hover:bg-dark-border text-primary-400"
+                title="New Agent"
+              >
+                <Plus size={14} />
+              </button>
             </div>
             <AgentList agents={projectAgents} />
           </div>
@@ -141,6 +151,9 @@ export function Sidebar({ collapsed }: SidebarProps) {
       {showCreateProject && (
         <CreateProjectModal onClose={() => setShowCreateProject(false)} />
       )}
+      {showCreateAgent && (
+        <CreateAgentModal onClose={() => setShowCreateAgent(false)} />
+      )}
     </aside>
-  )
+  );
 }

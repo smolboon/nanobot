@@ -1,68 +1,65 @@
-import { useState, useRef, useEffect } from 'react'
-import { useChatStore, useProjectStore, useAgentStore, useUIStore } from '../../stores'
-import { generateId, formatRelativeTime } from '@/lib/utils'
-import { Send, Bot, User, Loader2, Plus, X } from 'lucide-react'
-import type { ChatMessage } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { useChatStore, useProjectStore, useAgentStore, useUIStore } from '../../stores';
+import { useChat } from '../../hooks/useChat';
+import { generateId, formatRelativeTime } from '../../lib/utils';
+import { Send, Bot, User, Loader2, Wifi, WifiOff, Trash2 } from 'lucide-react';
+import type { ChatMessage } from '../../lib/types';
+import { cn } from '../../lib/utils';
 
 export function ChatPanel() {
-  const [input, setInput] = useState('')
-  const messagesEndRef = useRef<HTMLDivElement>(null)
-  const { messages, activeSessionId, isTyping, addMessage, setActiveSession, setTyping } = useChatStore()
-  const { activeProjectId } = useProjectStore()
-  const { agents, activeAgentId } = useAgentStore()
-  const { setActiveTab } = useUIStore()
-
-  const projectAgents = activeProjectId ? agents[activeProjectId] || [] : []
-  const sessionMessages = activeSessionId ? messages[activeSessionId] || [] : []
+  const [input, setInput] = useState('');
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { activeProjectId } = useProjectStore();
+  const { agents, activeAgentId } = useAgentStore();
+  const { setActiveTab } = useUIStore();
   
-  const currentAgent = projectAgents.find(a => a.id === activeAgentId)
+  // Use the chat hook with WebSocket
+  const { 
+    messages, 
+    isTyping, 
+    isConnected,
+    sendMessage, 
+    clearSession,
+    connectionStatus 
+  } = useChat();
+
+  const currentAgent = agents[activeProjectId || '']?.find(a => a.id === activeAgentId);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [sessionMessages])
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
 
   const handleSend = async () => {
-    if (!input.trim() || !activeProjectId || !activeAgentId) return
-
-    const sessionId = activeSessionId || generateId()
-    const userMessage: ChatMessage = {
-      id: generateId(),
-      sessionId,
-      role: 'user',
-      content: input.trim(),
-      timestamp: new Date().toISOString(),
-    }
-
-    if (!activeSessionId) {
-      setActiveSession(sessionId)
-    }
-
-    addMessage(sessionId, userMessage)
-    setInput('')
-    setTyping(true)
-
-    // Simulate agent response (will be replaced with actual WebSocket)
-    setTimeout(() => {
-      const agentMessage: ChatMessage = {
-        id: generateId(),
-        sessionId,
-        role: 'assistant',
-        content: `I received your message: "${userMessage.content}"\n\nThis is a placeholder response. The actual integration will connect to nanobot's WebSocket gateway.`,
-        timestamp: new Date().toISOString(),
-        reasoning: 'Analyzed user input and formulated response based on agent capabilities.',
-      }
-      addMessage(sessionId, agentMessage)
-      setTyping(false)
-    }, 1500)
-  }
+    if (!input.trim() || !activeProjectId || !activeAgentId) return;
+    await sendMessage(input.trim(), activeAgentId);
+    setInput('');
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      handleSend()
+      e.preventDefault();
+      handleSend();
     }
-  }
+  };
+
+  const handleClear = () => {
+    if (confirm('Clear all messages in this session?')) {
+      clearSession();
+    }
+  };
+
+  // Connection status indicator
+  const ConnectionIndicator = () => (
+    <div className={cn(
+      "flex items-center gap-1.5 px-2 py-1 rounded text-xs",
+      isConnected 
+        ? "bg-green-500/10 text-green-400" 
+        : "bg-yellow-500/10 text-yellow-400"
+    )}>
+      {isConnected ? <Wifi size={12} /> : <WifiOff size={12} />}
+      <span>{isConnected ? 'Connected' : 'Offline'}</span>
+    </div>
+  );
 
   if (!activeProjectId) {
     return (
@@ -72,7 +69,7 @@ export function ChatPanel() {
           <p>Select or create a project to start chatting</p>
         </div>
       </div>
-    )
+    );
   }
 
   if (!activeAgentId) {
@@ -89,32 +86,52 @@ export function ChatPanel() {
           </button>
         </div>
       </div>
-    )
+    );
   }
 
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="px-4 py-3 border-b border-dark-border flex items-center gap-2">
-        <Bot size={18} className="text-primary-500" />
-        <span className="font-medium">{currentAgent?.name || 'Agent'}</span>
-        <span className="text-dark-textMuted text-sm">
-          {currentAgent?.role ? `(${currentAgent.role})` : ''}
-        </span>
+      <div className="px-4 py-3 border-b border-dark-border flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Bot size={18} className="text-primary-500" />
+          <span className="font-medium">{currentAgent?.name || 'Agent'}</span>
+          {currentAgent?.role && (
+            <span className="text-dark-textMuted text-sm">({currentAgent.role})</span>
+          )}
+        </div>
+        
+        <div className="flex items-center gap-2">
+          <ConnectionIndicator />
+          {messages.length > 0 && (
+            <button
+              onClick={handleClear}
+              className="p-1.5 hover:bg-dark-border rounded transition-colors text-dark-textMuted"
+              title="Clear chat"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {sessionMessages.length === 0 ? (
+        {messages.length === 0 ? (
           <div className="h-full flex items-center justify-center text-dark-textMuted">
             <div className="text-center max-w-md">
               <Bot size={48} className="mx-auto mb-4 opacity-50" />
               <p className="mb-2">Start a conversation with {currentAgent?.name || 'your agent'}</p>
-              <p className="text-sm">Send a message to begin</p>
+              <p className="text-sm">
+                {isConnected 
+                  ? 'Connected to gateway - messages will be processed by the AI agent'
+                  : 'Not connected - using simulated responses'
+                }
+              </p>
             </div>
           </div>
         ) : (
-          sessionMessages.map((msg) => (
+          messages.map((msg) => (
             <MessageBubble key={msg.id} message={msg} />
           ))
         )}
@@ -154,13 +171,19 @@ export function ChatPanel() {
             <Send size={18} />
           </button>
         </div>
+        
+        {!isConnected && (
+          <p className="text-xs text-yellow-500 mt-2 text-center">
+            Gateway offline - responses are simulated
+          </p>
+        )}
       </div>
     </div>
-  )
+  );
 }
 
 function MessageBubble({ message }: { message: ChatMessage }) {
-  const isUser = message.role === 'user'
+  const isUser = message.role === 'user';
 
   return (
     <div className={cn(
@@ -168,13 +191,13 @@ function MessageBubble({ message }: { message: ChatMessage }) {
       isUser ? "flex-row-reverse" : "flex-row"
     )}>
       <div className={cn(
-        "p-2 rounded-lg",
+        "p-2 rounded-lg shrink-0",
         isUser ? "bg-primary-600" : "bg-dark-border"
       )}>
         {isUser ? <User size={16} /> : <Bot size={16} />}
       </div>
       
-      <div className={cn("max-w-[70%]", isUser ? "text-right" : "text-left")}>
+      <div className={cn("max-w-[70%] flex flex-col", isUser ? "items-end" : "items-start")}>
         <div className={cn(
           "px-4 py-2.5 rounded-lg",
           isUser ? "bg-primary-600" : "bg-dark-surface border border-dark-border"
@@ -183,7 +206,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
         </div>
         
         {message.reasoning && (
-          <p className="mt-1 text-xs text-dark-textMuted italic">
+          <p className="mt-1 text-xs text-dark-textMuted italic max-w-full">
             💭 {message.reasoning}
           </p>
         )}
@@ -193,5 +216,5 @@ function MessageBubble({ message }: { message: ChatMessage }) {
         </p>
       </div>
     </div>
-  )
+  );
 }
