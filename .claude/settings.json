@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pip install -e '.[dev]' > /dev/null 2>&1 && echo 'Dependencies installed successfully' || echo 'Warning: Failed to install dependencies'"
+          }
+        ]
+      }
+    ]
+  }
+}
